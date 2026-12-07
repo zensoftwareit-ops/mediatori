@@ -84,7 +84,7 @@ public class SaleCreatePDFN2 extends MyActionSupport implements MyActionInterfac
 				table.setTotalWidth(530);
 				table.setLockedWidth(true);
 
-				PdfPCell cell1 = new PdfPCell(img1, true);
+				PdfPCell cell1 = img1 == null ? new PdfPCell() : new PdfPCell(img1, true);
 				cell1.setHorizontalAlignment(Element.ALIGN_LEFT);
 				//cell1.setFixedHeight(110);
 				cell1.setPaddingBottom(5);
