@@ -37,6 +37,7 @@ import com.itextpdf.layout.element.Paragraph;
 import itsol.luna.core.beans.Sale;
 import itsol.luna.core.beans.Customer;
 import itsol.luna.core.beans.SaleProduct;
+import itsol.luna.core.utils.PdfLogoSupport;
 
 public class SalePDFSupport {
 
@@ -46,6 +47,8 @@ public class SalePDFSupport {
 	private static final String MUNDI_RISO_TEMPLATE = "/WEB-INF/templates/contratto_mundi_riso.pdf";
 	private static final String VIAZZO_VAT = "01502060021";
 	private static final String VIAZZO_TEMPLATE = "/WEB-INF/templates/contratto_viazzo_2026.pdf";
+	private static final String MARTINOTTI_VAT = "00155890023";
+	private static final String MARTINOTTI_TEMPLATE = "/WEB-INF/templates/contratto_martinotti_2026.pdf";
 	private static final long GHISONI_ADMIN_ID = 2L;
 	private static final long FORTE_ADMIN_ID = 3L;
 	private static final String GHISONI_SIGNATURE = "/images/firma_ghisoni.jpg";
@@ -93,6 +96,27 @@ public class SalePDFSupport {
 		}
 		String name = safe(sale.getBuyer().getBusiness_name()).toUpperCase(Locale.ITALY).replaceAll("[^A-Z0-9]", "");
 		return name.contains("RISOVIAZZO") || name.equals("VIAZZO") || name.startsWith("VIAZZO");
+	}
+
+	public static boolean isMartinotti(Sale sale) {
+		if(!isAdmin(sale, GHISONI_ADMIN_ID) || sale.getBuyer() == null) return false;
+		String vat = onlyDigits(sale.getBuyer().getVat_number());
+		if(!vat.isEmpty()) return MARTINOTTI_VAT.equals(vat);
+		String buyer = safe(sale.getBuyer().getBusiness_name()).toUpperCase(Locale.ITALY).replaceAll("[^A-Z0-9]", "");
+		return buyer.matches("(?:RISERIA)?MARTINOTTI(?:GIUSEPPE)?(?:SRL)?");
+	}
+
+	public static String createMartinotti(String filename, Sale sale) {
+		try(InputStream source = ServletActionContext.getServletContext().getResourceAsStream(MARTINOTTI_TEMPLATE)) {
+			if(source == null) throw new IllegalStateException("Modello Martinotti assente");
+			String logo = PdfLogoSupport.contractLogoPath(sale);
+			try(OutputStream destination = new FileOutputStream(ContextSupport.getUploadPath() + filename)) {
+				writeMartinotti(source, destination, sale, logo, mediatorSignature(sale));
+			}
+		} catch(Exception ex) {
+			throw new IllegalStateException("Generazione del contratto Martinotti non riuscita", ex);
+		}
+		return filename;
 	}
 
 	public static String createRisoGallo(String filename, Sale sale) {
@@ -178,6 +202,130 @@ public class SalePDFSupport {
 			InputStream signatureStream = new FileInputStream(signature)) {
 			writeRisoGallo(src, out, sale, signatureStream.readAllBytes());
 		}
+	}
+
+	static void writeMartinotti(InputStream source, OutputStream destination, Sale sale, String logo, byte[] signature) throws Exception {
+		try(PdfDocument pdf = new PdfDocument(new PdfReader(source), new PdfWriter(destination))) {
+			// Il formulario Word esporta un'ultima pagina vuota.
+			pdf.removePage(3);
+			PdfPage page = pdf.getPage(1);
+			PdfCanvas canvas = new PdfCanvas(page);
+			PdfFont font = PdfFontFactory.createFont(StandardFonts.HELVETICA);
+			if(logo != null) martinottiImage(canvas, ImageDataFactory.create(logo), new Rectangle(31, 784, 184, 44));
+
+			martinottiLine(canvas, font, value(sale.getNumber()), 80, 766, 94, 10);
+			Customer seller = sale.getSeller();
+			if(seller != null) {
+				martinottiLine(canvas, font, seller.getLegal_city(), 216, 766, 184, 9);
+				martinottiLine(canvas, font, seller.getBusiness_name(), 74, 721, 254, 9);
+				martinottiLine(canvas, font, phones(seller.getPrimary_phone(), seller.getSecondary_phone()), 376, 721, 200, 8);
+				martinottiLine(canvas, font, seller.getLegal_address(), 65, 706, 211, 8);
+				martinottiLine(canvas, font, firstNonEmpty(seller.getPec_email(), seller.getPrimary_email()), 334, 706, 241, 8);
+				martinottiLine(canvas, font, seller.getLegal_zip_code(), 44, 691, 80, 8);
+				martinottiLine(canvas, font, cityAndProvince(seller.getLegal_city(), seller.getLegal_province()), 171, 691, 157, 8);
+				martinottiLine(canvas, font, taxIdentifier(seller.getVat_number(), seller.getTax_code()), 372, 691, 203, 8);
+			}
+			martinottiLine(canvas, font, date(sale.getSale_date()), 425, 766, 145, 9);
+			martinottiLine(canvas, font, "Come da articolo 10 delle condizioni generali", 65, 748, 505, 8);
+
+			if(!"NO".equalsIgnoreCase(safe(sale.getPickup_printing()))) {
+				martinottiLine(canvas, font, sale.getPickup_place(), 231, 675, 345, 8);
+				martinottiLine(canvas, font, sale.getPickup_address(), 65, 661, 264, 8);
+				martinottiLine(canvas, font, sale.getPickup_phone(), 376, 661, 200, 8);
+				martinottiLine(canvas, font, sale.getPickup_zip_code(), 44, 646, 80, 8);
+				martinottiLine(canvas, font, cityAndProvince(sale.getPickup_city(), sale.getPickup_province()), 171, 646, 157, 8);
+			}
+
+			martinottiLine(canvas, font, sale.getAdmin().getFull_name(), 78, 550, 250, 9);
+			martinottiLine(canvas, font, "3386280139", 376, 550, 200, 8);
+			martinottiLine(canvas, font, "Via dei Mille n. 1", 65, 536, 210, 8);
+			martinottiLine(canvas, font, "info@paolo-ghisoni.it", 315, 536, 261, 8);
+			martinottiLine(canvas, font, "27011", 44, 521, 80, 8);
+			martinottiLine(canvas, font, "Belgioioso (PV)", 171, 521, 158, 8);
+			martinottiLine(canvas, font, "01654440187", 372, 521, 204, 8);
+
+			SaleProduct product = sale.getProduct();
+			if(product != null) {
+				martinottiLine(canvas, font, product.getName(), 169, 494, 158, 9);
+				String quantity = number(product.getProduct_amount());
+				if(!quantity.isEmpty()) {
+					quantity += " " + firstNonEmpty(product.getUnit_of_measure(), "t") + (isEndOfStock(product) ? " F.M." : "");
+				}
+				martinottiLine(canvas, font, quantity, 172, 477, 155, 9);
+				martinottiLine(canvas, font, value(product.getGrains_yield()), 411, 477, 43, 9);
+				martinottiLine(canvas, font, value(product.getGlobal_yield()), 535, 477, 42, 9);
+				martinottiLine(canvas, font, product.getHarvest_year(), 391, 462, 185, 8);
+				martinottiLine(canvas, font, product.getHumidity(), 130, 416, 37, 8);
+				martinottiLine(canvas, font, number(product.getD_red_grains()), 284, 416, 38, 8);
+				martinottiLine(canvas, font, number(product.getD_damaged_grains()), 130, 401, 37, 8);
+				martinottiLine(canvas, font, product.getD_malformations(), 284, 401, 38, 8);
+				martinottiLine(canvas, font, product.getD_pinstriped_grains(), 130, 386, 37, 8);
+				martinottiLine(canvas, font, product.getD_impurity(), 284, 386, 38, 8);
+				if(!safe(product.getTriciclazolo()).isEmpty()) {
+					martinottiLine(canvas, font, "Triciclazolo", 337, 416, 67, 8);
+					martinottiLine(canvas, font, product.getTriciclazolo(), 409, 416, 18, 8);
+				}
+				martinottiLine(canvas, font, firstNonEmpty(sale.getAlt_list(), number(product.getAmount())), 172, 337, 74, 10);
+				if(!safe(product.getAmount_type()).isEmpty()) {
+					martinottiLine(canvas, font, "X", 254, "iva".equalsIgnoreCase(product.getAmount_type()) ? 349 : 307, 10, 10);
+				}
+			}
+			martinottiLine(canvas, font, sale.getMediation(), 172, 280, 150, 9);
+			String payment = paymentDates(sale);
+			martinottiLine(canvas, font, payment, 335, 335, 241, 9);
+			if(sale.getPayment() != null && !payment.equals(safe(sale.getPayment().getDescription()))) {
+				martinottiLine(canvas, font, sale.getPayment().getDescription(), 335, 324, 241, 8);
+			}
+			martinottiLine(canvas, font, sale.getPickup_time(), 335, 294, 241, 9);
+			martinottiLine(canvas, font, phones(sale.getPickup_type(), sale.getPickup_way()), 335, 282, 241, 8);
+			StringBuilder details = new StringBuilder(safe(sale.getParticular_conditions()));
+			if(product != null) {
+				martinottiDetail(details, "Qualità", product.getQuality());
+				martinottiDetail(details, "Altri difetti", product.getDefects());
+			}
+			martinottiDetail(details, "Imballaggio", sale.getPackaging());
+			if("SI".equalsIgnoreCase(safe(sale.getCarico_motrici()))) martinottiDetail(details, "Carico", "con motrici");
+			if("SI".equalsIgnoreCase(safe(sale.getCarico_al_coperto()))) martinottiDetail(details, "Carico", "al coperto");
+			if("SI".equalsIgnoreCase(safe(sale.getDisinfestato()))) martinottiDetail(details, "Merce", "disinfestata");
+			String notes = details.toString();
+			if(notes.contains("\n") || font.getWidth(notes, 7) > 468) {
+				martinottiLine(canvas, font, "Vedi allegato Condizioni in deroga", 110, 255, 466, 8);
+				Canvas annex = new Canvas(pdf.addNewPage(), new Rectangle(38, 40, 519, 760));
+				annex.add(new Paragraph("Condizioni in deroga - Contratto n. " + value(sale.getNumber())).setFontSize(14));
+				annex.add(new Paragraph(notes).setFontSize(10));
+				annex.close();
+			} else {
+				martinottiLine(canvas, font, notes, 110, 255, 466, 8);
+			}
+			for(float y : new float[] {165, 58}) {
+				martinottiLine(canvas, font, signatureText(sale.getSignedSeller(), seller, sale.getSignedSellerDate()), 20, y, 105, 7);
+				martinottiLine(canvas, font, signatureText(sale.getSignedBuyer(), sale.getBuyer(), sale.getSignedBuyerDate()), 405, y, 120, 7);
+				if(signature != null && signature.length > 0) {
+					martinottiImage(canvas, ImageDataFactory.create(signature), new Rectangle(230, y - 5, 96, 25));
+				}
+			}
+		}
+	}
+
+	private static void martinottiLine(PdfCanvas canvas, PdfFont font, String value, float x, float y, float width, float size) {
+		String line = safe(value).replaceAll("\\s+", " ");
+		if(line.isEmpty()) return;
+		float fitted = Math.min(size, width / font.getWidth(line, 1));
+		canvas.beginText().setFontAndSize(font, fitted).moveText(x, y).showText(line).endText();
+	}
+
+	private static void martinottiImage(PdfCanvas canvas, ImageData image, Rectangle area) {
+		float scale = Math.min(area.getWidth() / image.getWidth(), area.getHeight() / image.getHeight());
+		float width = image.getWidth() * scale;
+		float height = image.getHeight() * scale;
+		canvas.addImage(image, new Rectangle(area.getX() + (area.getWidth() - width) / 2,
+				area.getY() + (area.getHeight() - height) / 2, width, height), false);
+	}
+
+	private static void martinottiDetail(StringBuilder details, String label, String value) {
+		if(safe(value).isEmpty()) return;
+		if(details.length() > 0) details.append('\n');
+		details.append(label).append(": ").append(safe(value));
 	}
 
 	private static void writeRisoGallo(InputStream source, OutputStream destination, Sale sale, byte[] mediatorSignature) throws Exception {
@@ -742,6 +890,7 @@ public class SalePDFSupport {
 		if(isRisoGallo(sale)) return createRisoGallo(filename, sale);
 		if(isMundiRiso(sale)) return createMundiRiso(filename, sale);
 		if(isViazzo(sale)) return createViazzo(filename, sale);
+		if(isMartinotti(sale)) return createMartinotti(filename, sale);
 		
 		try {
 			String src = ContextSupport.getUploadPath() + sale.getContract_template().getFilename();	
@@ -1076,6 +1225,7 @@ public class SalePDFSupport {
 		if(isRisoGallo(sale)) return createRisoGallo(filename, sale);
 		if(isMundiRiso(sale)) return createMundiRiso(filename, sale);
 		if(isViazzo(sale)) return createViazzo(filename, sale);
+		if(isMartinotti(sale)) return createMartinotti(filename, sale);
 		boolean forteRice = FORTE_RICE_TEMPLATE.equalsIgnoreCase(sale.getContract_template().getFilename());
 		try (InputStream source = forteRice
 				? ServletActionContext.getServletContext().getResourceAsStream("/WEB-INF/templates/" + FORTE_RICE_TEMPLATE)
@@ -1705,6 +1855,7 @@ public class SalePDFSupport {
 		if(isRisoGallo(sale)) return createRisoGallo(filename, sale);
 		if(isMundiRiso(sale)) return createMundiRiso(filename, sale);
 		if(isViazzo(sale)) return createViazzo(filename, sale);
+		if(isMartinotti(sale)) return createMartinotti(filename, sale);
 		
 		
 		try {
@@ -2211,6 +2362,7 @@ public class SalePDFSupport {
 		if(isRisoGallo(sale)) return createRisoGallo(filename, sale);
 		if(isMundiRiso(sale)) return createMundiRiso(filename, sale);
 		if(isViazzo(sale)) return createViazzo(filename, sale);
+		if(isMartinotti(sale)) return createMartinotti(filename, sale);
 		
 		
 		try {
@@ -2718,6 +2870,7 @@ public class SalePDFSupport {
 		if(isRisoGallo(sale)) return createRisoGallo(filename, sale);
 		if(isMundiRiso(sale)) return createMundiRiso(filename, sale);
 		if(isViazzo(sale)) return createViazzo(filename, sale);
+		if(isMartinotti(sale)) return createMartinotti(filename, sale);
 		
 		try {
 			String src = ContextSupport.getUploadPath() + sale.getContract_template().getFilename();	

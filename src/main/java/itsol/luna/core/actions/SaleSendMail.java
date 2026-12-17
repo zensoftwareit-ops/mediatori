@@ -82,7 +82,9 @@ public class SaleSendMail extends MyActionSupport implements MyActionInterface {
 
 					String filename = "00" + this.sale.getNumber().toString() + " - " + this.sale.getSeller().getBusiness_name() + " - " + this.sale.getBuyer().getBusiness_name() + " - " + new SimpleDateFormat("dd-MM-yyyy").format(this.sale.getSale_date()) + ".pdf";
 						
-					if(this.sale.getContract_template().getAction().equals("create-pdf")) {
+					if(SalePDFSupport.isMartinotti(this.sale)) {
+						SalePDFSupport.createMartinotti(filename, this.sale);
+					} else if(this.sale.getContract_template().getAction().equals("create-pdf")) {
 						SalePDFSupport.create1(filename, this.sale);
 					} else if(this.sale.getContract_template().getAction().equals("create-pdf-2")) {
 						SalePDFSupport.create2(filename, this.sale);

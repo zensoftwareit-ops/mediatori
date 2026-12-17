@@ -188,8 +188,10 @@ public class SaleCreatePDFN1 extends MyActionSupport implements MyActionInterfac
 					String filename = "00" + this.sale.getNumber().toString() + " - " + this.sale.getSeller().getBusiness_name() + " - " + this.sale.getBuyer().getBusiness_name() + " - " + new SimpleDateFormat("dd-MM-yyyy").format(this.sale.getSale_date()) + ".pdf";
 					filename = filename.replaceAll("'", "");
 
-					if(SalePDFSupport.isRisoGallo(this.sale) || SalePDFSupport.isMundiRiso(this.sale) || SalePDFSupport.isViazzo(this.sale)) {
-						if(SalePDFSupport.isRisoGallo(this.sale)) {
+					if(SalePDFSupport.isMartinotti(this.sale) || SalePDFSupport.isRisoGallo(this.sale) || SalePDFSupport.isMundiRiso(this.sale) || SalePDFSupport.isViazzo(this.sale)) {
+						if(SalePDFSupport.isMartinotti(this.sale)) {
+							SalePDFSupport.createMartinotti(filename, this.sale);
+						} else if(SalePDFSupport.isRisoGallo(this.sale)) {
 							SalePDFSupport.createRisoGallo(filename, this.sale);
 						} else if(SalePDFSupport.isMundiRiso(this.sale)) {
 							SalePDFSupport.createMundiRiso(filename, this.sale);
