@@ -241,7 +241,7 @@ public class SalePDFSupport {
 			martinottiLine(canvas, font, sale.getAdmin().getFull_name(), 78, 550, 250, 9);
 			martinottiLine(canvas, font, "3386280139", 376, 550, 200, 8);
 			martinottiLine(canvas, font, "Via dei Mille n. 1", 65, 536, 210, 8);
-			martinottiLine(canvas, font, "info@paolo-ghisoni.it", 315, 536, 261, 8);
+			martinottiLine(canvas, font, "pgphisoni@gmail.com", 315, 536, 261, 8);
 			martinottiLine(canvas, font, "27011", 44, 521, 80, 8);
 			martinottiLine(canvas, font, "Belgioioso (PV)", 171, 521, 158, 8);
 			martinottiLine(canvas, font, "01654440187", 372, 521, 204, 8);
