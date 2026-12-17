@@ -37,7 +37,6 @@ import com.itextpdf.layout.element.Paragraph;
 import itsol.luna.core.beans.Sale;
 import itsol.luna.core.beans.Customer;
 import itsol.luna.core.beans.SaleProduct;
-import itsol.luna.core.utils.PdfLogoSupport;
 
 public class SalePDFSupport {
 
@@ -109,9 +108,8 @@ public class SalePDFSupport {
 	public static String createMartinotti(String filename, Sale sale) {
 		try(InputStream source = ServletActionContext.getServletContext().getResourceAsStream(MARTINOTTI_TEMPLATE)) {
 			if(source == null) throw new IllegalStateException("Modello Martinotti assente");
-			String logo = PdfLogoSupport.contractLogoPath(sale);
 			try(OutputStream destination = new FileOutputStream(ContextSupport.getUploadPath() + filename)) {
-				writeMartinotti(source, destination, sale, logo, mediatorSignature(sale));
+				writeMartinotti(source, destination, sale, mediatorSignature(sale));
 			}
 		} catch(Exception ex) {
 			throw new IllegalStateException("Generazione del contratto Martinotti non riuscita", ex);
@@ -204,14 +202,18 @@ public class SalePDFSupport {
 		}
 	}
 
-	static void writeMartinotti(InputStream source, OutputStream destination, Sale sale, String logo, byte[] signature) throws Exception {
+	static void writeMartinotti(InputStream source, OutputStream destination, Sale sale, byte[] signature) throws Exception {
 		try(PdfDocument pdf = new PdfDocument(new PdfReader(source), new PdfWriter(destination))) {
 			// Il formulario Word esporta un'ultima pagina vuota.
 			pdf.removePage(3);
 			PdfPage page = pdf.getPage(1);
 			PdfCanvas canvas = new PdfCanvas(page);
 			PdfFont font = PdfFontFactory.createFont(StandardFonts.HELVETICA);
-			if(logo != null) martinottiImage(canvas, ImageDataFactory.create(logo), new Rectangle(31, 784, 184, 44));
+			PdfFont heading = PdfFontFactory.createFont(StandardFonts.HELVETICA_BOLD);
+			String chamber = "Camera di commercio di Pavia";
+			float headingSize = 12;
+			float headingX = 125 - heading.getWidth(chamber, headingSize) / 2;
+			martinottiLine(canvas, heading, chamber, headingX, 802, 200, headingSize);
 
 			martinottiLine(canvas, font, value(sale.getNumber()), 80, 766, 94, 10);
 			Customer seller = sale.getSeller();
